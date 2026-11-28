@@ -36,6 +36,8 @@ def format_results(
             if feature in request.feature_types
         ),
     ]
+    if request.calculate_cd:
+        lines.append("Trench properties: LER, LWR, and CD")
     if request.trench_thresholds is not None:
         threshold = request.trench_thresholds
         lines.append(
@@ -80,6 +82,18 @@ def format_results(
             f"length={_number(feature.length_nm)} nm, "
             f"width={_number(feature.width_nm)} nm, depth={_number(feature.depth_nm)} nm"
         )
+        if request.calculate_cd:
+            if feature.cd_nm is None:
+                lines.append(
+                    "  LER side 1=unavailable, LER side 2=unavailable, "
+                    "LWR=unavailable, CD=unavailable"
+                )
+            else:
+                lines.append(
+                    f"  LER side 1={_number(feature.ler_side_1_nm)} nm, "
+                    f"LER side 2={_number(feature.ler_side_2_nm)} nm, "
+                    f"LWR={_number(feature.lwr_nm)} nm, CD={_number(feature.cd_nm)} nm"
+                )
 
     lines.extend(["", "Pits"])
     for index, feature in enumerate(results.pits, start=1):

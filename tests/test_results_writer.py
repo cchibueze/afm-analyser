@@ -120,6 +120,42 @@ def test_multiple_features_are_type_indexed_in_input_order() -> None:
     assert "Trench 2:" in output
 
 
+def test_requested_trench_properties_are_reported() -> None:
+    request = EffectiveRequest(
+        frozenset({FeatureType.TRENCH}),
+        TrenchThresholds(5, 3, 6),
+        calculate_cd=True,
+    )
+    trench = TrenchResult(
+        _at_centroid((5, 7), [(2, 2)]),
+        6,
+        3,
+        5,
+        2,
+        2,
+        ler_side_1_nm=1.2,
+        ler_side_2_nm=1.4,
+        lwr_nm=0.8,
+        cd_nm=7.5,
+    )
+    output = format_results(_image(), request, SelectedCandidates([trench], [], []), "run.log")
+
+    assert "Trench properties: LER, LWR, and CD" in output
+    assert "LER side 1=1.2 nm, LER side 2=1.4 nm, LWR=0.8 nm, CD=7.5 nm" in output
+
+
+def test_unavailable_trench_properties_are_reported_when_requested() -> None:
+    request = EffectiveRequest(
+        frozenset({FeatureType.TRENCH}),
+        TrenchThresholds(5, 3, 6),
+        calculate_cd=True,
+    )
+    trench = TrenchResult(_at_centroid((5, 7), [(2, 2)]), 6, 3, 5, 2, 2)
+    output = format_results(_image(), request, SelectedCandidates([trench], [], []), "run.log")
+
+    assert "LER side 1=unavailable" in output
+
+
 @pytest.mark.parametrize(
     "factory",
     [

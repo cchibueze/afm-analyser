@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 
 import numpy as np
@@ -70,6 +70,7 @@ class EffectiveRequest:
     trench_thresholds: TrenchThresholds | None = None
     bump_thresholds: BumpThresholds | None = None
     pit_thresholds: PitThresholds | None = None
+    calculate_cd: bool = False
 
 
 @dataclass(frozen=True)
@@ -99,6 +100,14 @@ class TrenchResult:
     depth_nm: float
     centroid_x_pixel: float
     centroid_y_pixel: float
+    # Internal context retained through candidate selection for optional CD analysis.
+    wall_search_mask: NDArray[np.bool_] | None = field(default=None, repr=False, compare=False)
+    reference_height_nm: float | None = field(default=None, repr=False, compare=False)
+    ler_side_1_nm: float | None = None
+    ler_side_2_nm: float | None = None
+    lwr_nm: float | None = None
+    cd_nm: float | None = None
+    roughness_station_count: int | None = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         _validate_centroid(self.footprint, self.centroid_x_pixel, self.centroid_y_pixel)

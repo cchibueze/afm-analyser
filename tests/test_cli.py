@@ -24,6 +24,19 @@ def test_cli_defaults_to_trenches_and_default_thresholds() -> None:
     assert effective.trench_thresholds.depth_nm == 5.0
     assert effective.trench_thresholds.width_nm == 3.0
     assert effective.trench_thresholds.length_nm == 6.0
+    assert effective.calculate_cd is False
+
+
+def test_cli_cd_flag_enables_trench_properties() -> None:
+    effective = request_from_args(_parse("--path", "image.csv", "--CD"))
+
+    assert effective.calculate_cd is True
+    assert effective.feature_types == frozenset({FeatureType.TRENCH})
+
+
+def test_cli_rejects_cd_when_trenches_are_not_selected() -> None:
+    with pytest.raises(ValueError, match="CD calculation requires selecting trench"):
+        request_from_args(_parse("--path", "image.csv", "--features", "bump", "--CD"))
 
 
 def test_cli_accepts_feature_and_threshold_overrides() -> None:
@@ -134,5 +147,4 @@ def test_cli_returns_two_when_reporter_write_fails(
 
     assert main(["--path", "image.csv"]) == 2
     assert capsys.readouterr().err.count("Unable to write to run logfile") == 1
-
 

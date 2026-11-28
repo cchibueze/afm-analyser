@@ -6,6 +6,7 @@ import argparse
 import shutil
 import sys
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 
 from afm_analysis.bumps import analyze_bumps
@@ -17,6 +18,7 @@ from afm_analysis.reporting import ReportingError, RunReporter
 from afm_analysis.requests import Request, validate_request
 from afm_analysis.results_writer import ResultsWriteError, write_results
 from afm_analysis.selection import select_candidates
+from afm_analysis.trench_roughness import calculate_selected_trench_roughness
 from afm_analysis.trenches import analyze_trenches
 
 
@@ -58,6 +60,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--output", type=Path, default=Path("results/output"), metavar="PATH")
     parser.add_argument("--plot", action="store_true", help="write an overview PNG")
     parser.add_argument(
+        "--CD",
+        dest="calculate_cd",
+        action="store_true",
+        help="calculate trench LER, LWR, and CD",
+    )
+    parser.add_argument(
         "--include-details", action="store_true", help="include operational details in results"
     )
     return parser
@@ -83,6 +91,7 @@ def request_from_args(args: argparse.Namespace) -> EffectiveRequest:
     return validate_request(
         Request(
             feature_types=feature_types,
+            calculate_cd=args.calculate_cd,
             trench_depth_nm=args.trench_depth_nm,
             trench_width_nm=args.trench_width_nm,
             trench_length_nm=args.trench_length_nm,
@@ -122,6 +131,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                 pits = analyze_pits(image, request) if request.pit_thresholds else []
                 bumps = analyze_bumps(image, request) if request.bump_thresholds else []
                 selected = select_candidates(image, request, trenches, pits, bumps)
+                if request.calculate_cd:
+                    selected = replace(
+                        selected,
+                        trenches=calculate_selected_trench_roughness(
+                            image, selected.trenches, reporter
+                        ),
+                    )
                 reporter.progress("Analysis and feature selection complete")
                 details = (
                     log_path.read_text(encoding="utf-8").splitlines()

@@ -101,6 +101,13 @@ def _remeasure_trenches(
         shell &= filtered >= median
         reference = float(np.mean(filtered[shell])) if shell.any() else median
         regions = label(mask, connectivity=2)
+        contributing = [candidate for candidate in candidates if np.any(candidate.footprint & mask)]
+        wall_masks = [
+            candidate.wall_search_mask
+            for candidate in contributing
+            if candidate.wall_search_mask is not None
+        ]
+        wall_search_mask = np.logical_or.reduce(wall_masks) if wall_masks else mask.copy()
         for region in regionprops(
             regions, spacing=(image.pixel_pitch_y_nm, image.pixel_pitch_x_nm)
         ):
@@ -127,6 +134,8 @@ def _remeasure_trenches(
                         depth,
                         centroid_x_pixel=centroid_x,
                         centroid_y_pixel=centroid_y,
+                        wall_search_mask=wall_search_mask.copy(),
+                        reference_height_nm=reference,
                     )
                 )
     return output

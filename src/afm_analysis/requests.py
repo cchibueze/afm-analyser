@@ -29,6 +29,7 @@ class Request:
     bump_diameter_nm: float | None = None
     pit_depth_nm: float | None = None
     pit_diameter_nm: float | None = None
+    calculate_cd: bool = False
 
 
 def _positive_finite(value: float, name: str) -> float:
@@ -52,6 +53,8 @@ def _feature_types(values: Iterable[FeatureType | str] | None) -> frozenset[Feat
 def validate_request(request: Request) -> EffectiveRequest:
     """Validate a request and apply nanometer threshold defaults."""
     features = _feature_types(request.feature_types)
+    if request.calculate_cd and FeatureType.TRENCH not in features:
+        raise ValueError("CD calculation requires selecting trench")
 
     trench = None
     if FeatureType.TRENCH in features:
@@ -100,6 +103,7 @@ def validate_request(request: Request) -> EffectiveRequest:
 
     return EffectiveRequest(
         feature_types=features,
+        calculate_cd=request.calculate_cd,
         trench_thresholds=trench,
         bump_thresholds=bump,
         pit_thresholds=pit,
