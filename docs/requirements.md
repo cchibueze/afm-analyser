@@ -5,7 +5,7 @@
 - **REQ-001 — Purpose:** The program shall analyze AFM chip-wafer surface data and identify requested surface features.
 - **REQ-002 — Initial surface data:** The initial version shall process a 2D height grid, with one height value `z` for each `(x, y)` grid point, and associated measurement metadata.
 - **REQ-003 — Initial feature types:** The initial version shall support trenches, bumps, and pits.
-- **REQ-004 — Bounded initial scope:** The initial version shall remain a simple program focused on these requirements. A GUI and 3D or stacked-wafer data are outside its scope.
+- **REQ-004 — Bounded initial scope:** The program shall remain focused on analyzing a 2D AFM height grid and inspecting its measured surface. It shall not support stacked-wafer data or vendor-specific input formats unless specified by a later requirement.
 - **REQ-005 — Future feature growth:** The feature definitions and selection rules shall be changeable as requirements evolve, without prescribing a software architecture here.
 
 ## 2. Inputs and operator requests
@@ -60,7 +60,19 @@
 - **REQ-052 — Scientific validation:** Feature definitions, thresholds, measurements, and analysis results shall be checked against scientific reference data supplied during the project. Passing software tests alone shall not establish scientific correctness.
 - **REQ-053 — Python version:** The project shall support Python 3.13 and later versions.
 
-## 7. Draft acceptance criteria
+## 7. Desktop image viewer
+
+- **REQ-060 — Viewer entry point:** The program shall provide a separate `afm-analysis-gui` command that opens one desktop window. The existing `afm-analysis` CLI command and its behavior shall remain available.
+- **REQ-061 — Image loading and analysis:** The operator shall be able to choose a supported CSV image from the viewer. The viewer shall analyze trenches, bumps, and pits using their documented defaults and display the resulting measurements and feature locations.
+- **REQ-062 — 2D and 3D display:** The viewer shall provide selectable 2D Display and 3D Display tabs. The 2D view shall show a projected height map; the 3D view shall show the same measured height grid as a surface. This visualization shall not imply stacked-wafer data or additional measurements.
+- **REQ-063 — Feature selection:** The Menu pane shall provide a numbered dropdown for each feature type. Selecting a feature shall highlight it in the active view. Selecting a feature label in either view shall synchronize the corresponding dropdown selection.
+- **REQ-064 — Feature details:** Hovering over a feature label shall show a compact tooltip. Clicking a feature label shall open its result details near the click location; clicking that label again shall close the details. Details shall use the existing analysis result values, including centroid and applicable measurements.
+- **REQ-065 — View navigation:** The operator shall be able to zoom in and out using mouse-wheel scrolling or touchpad pinch gestures. The 3D view shall support free rotation. The 2D view shall support free in-plane rotation; it shall not tilt the image into a 3D view. Image and feature labels shall remain spatially aligned during rotation.
+- **REQ-066 — Empty and resize behavior:** The window shall remain usable when resized. It shall show an empty state before image loading and when a feature type has no detected features.
+- **REQ-067 — Keyboard access:** The feature selectors and view tabs shall support ordinary keyboard navigation and selection.
+- **REQ-068 — Complete result access:** The viewer shall provide access to the full formatted analysis results, including image dimensions, calculation choices, feature counts, and per-feature measurements, without requiring the operator to find a separately written results file.
+
+## 8. Draft acceptance criteria
 
 - **AC-001:** Given a valid `.csv` height table and metadata plus a `.inp` request file, the program completes an analysis and produces a text results file.
 - **AC-002:** When no feature type is specified, the program analyzes trenches by default.
@@ -76,8 +88,13 @@
 - **AC-012 — Bump reference case:** On `data/bump.csv`, the centered noisy bump measures 18–22 nm in equivalent-area diameter, has 3×3 centered height 3–7 nm, and aspect ratio below 1.5.
 - **AC-013 — Pit reference case:** On `data/pit.csv`, the centered noisy pit measures 18–22 nm in equivalent-area diameter, has 3×3 minimum-centered height −2 to +2 nm, and aspect ratio below 1.5.
 - **AC-014 — Optional trench properties:** The CLI accepts `--CD` for trench analysis, rejects it when trenches are not selected, and leaves it disabled by default. Requested results include LER for both walls, LWR, and CD for every selected trench with at least three valid paired stations. Synthetic constant-width and varying-width zig-zag trench cases exercise the interpolation and property calculations.
+- **AC-015 — GUI launch and CLI compatibility:** Installing the package provides an `afm-analysis-gui` command that opens the viewer, while `afm-analysis` continues to run the CLI.
+- **AC-016 — GUI analysis and views:** Loading a valid CSV analyzes all three feature types with documented defaults and displays the same image data in the 2D height map and 3D surface tabs.
+- **AC-017 — GUI selection and details:** Feature dropdown selection and label selection stay synchronized. Hover shows a tooltip; clicking a label opens its details and clicking it again closes them.
+- **AC-018 — GUI interaction and empty states:** The image zooms with mouse-wheel and touchpad pinch input; the 3D view rotates freely; the 2D view rotates in-plane with labels aligned. Empty states, resizing, and keyboard navigation work as specified.
+- **AC-019 — GUI result summary:** The viewer's analysis-results window contains the same formatted image summary, choices, counts, and feature results produced by the results writer.
 
-## 8. Assumptions and unresolved questions
+## 9. Assumptions and unresolved questions
 
 These details are not yet specified and should remain open rather than be guessed:
 

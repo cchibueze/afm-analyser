@@ -2,15 +2,15 @@
 
 ## 1. Purpose and scope
 
-This document describes the initial software design for the requirements in [`requirements.md`](requirements.md). It covers a command-line Python program that reads a general AFM height-table CSV and an operator request file, analyzes a 2D height grid, and writes requested results and operational outputs.
+This document describes the software design for the requirements in [`requirements.md`](requirements.md). It covers a command-line Python program that reads a general AFM height-table CSV, analyzes a 2D height grid, writes requested results and operational outputs, and provides a desktop viewer for visual inspection.
 
-The initial scope is trenches, pits, and bumps. A GUI, 3D or stacked-wafer data, confidence values, vendor-specific input formats, and a general plugin system are outside the initial design.
+The analysis scope is trenches, pits, and bumps in a 2D measured height grid. The desktop viewer presents that grid as a projected 2D map or a 3D surface; it does not represent stacked-wafer data or calculate new scientific measurements. Confidence values, vendor-specific input formats, and a general plugin system remain outside scope.
 
 The approved scientific definitions are recorded in [`requirements.md`](requirements.md). Production analysis should implement those definitions and validate them against the approved reference cases. Exploratory prototypes remain evidence about possible techniques, not authoritative scientific behavior unless a rule was explicitly adopted.
 
 ## 2. Design summary
 
-The production code uses a `src`-layout Python package, with tests under `tests/` and project configuration in `pyproject.toml`. Keep modules focused on the agreed responsibilities. The package includes request models and validation, CSV input, feature analysis and selection, operational reporting, a plain-text results writer, and CLI orchestration connecting these stages. `.inp` parsing remains future work. Exploratory scripts remain in `prototypes/` and are not the production architecture.
+The production code uses a `src`-layout Python package, with tests under `tests/` and project configuration in `pyproject.toml`. Keep modules focused on the agreed responsibilities. The package includes request models and validation, CSV input, feature analysis and selection, operational reporting, a plain-text results writer, shared analysis orchestration, CLI orchestration, and a desktop GUI. `.inp` parsing remains future work. Exploratory scripts remain in `prototypes/` and are not the production architecture.
 
 Keep scientific calculations separate from file parsing and report formatting. Use explicit data passed between stages rather than making analysis depend on CSV/INP syntax or output paths. Set up operational reporting at the beginning of a run so progress, warnings, and errors can be recorded throughout input handling and analysis. Write final results and requested plots when the relevant analysis data is available.
 
@@ -23,6 +23,8 @@ These responsibilities describe the production component boundaries, not a requi
 | Responsibility | Owns | Does not own |
 |---|---|---|
 | CLI orchestration | Accepting the input paths, setting up the run, calling the stages, and determining run completion. | Scientific definitions or file-format parsing details. |
+| Shared analysis orchestration | Reading a CSV, calling the requested feature detectors, selecting/remeasuring candidates, and returning calibrated image data with selected results. | CLI argument parsing, GUI widgets, output formatting, and scientific definitions beyond calling the analysis components. |
+| Desktop GUI | Loading a selected CSV through shared analysis, displaying 2D/3D views, synchronizing feature selection, and showing feature details. | Reimplementing scientific calculations or parsing the results text file. |
 | CSV input | Reading metadata and the height matrix; validating the shape and values needed to form image data. | Feature detection or measurement. |
 | INP request input | Reading request keywords and optional specifications. | Scientific algorithms. |
 | Request models and validation | Representing feature-specific thresholds and validated selections; applying documented defaults, including trench-only selection and the trench length-to-width constraint. | Duplicating defaults in detectors or output code. |
@@ -46,14 +48,27 @@ The following are conceptual values passed between stages. Their final Python re
 
 At a high level, the interfaces are:
 
-1. Read the CSV into image data.
-2. Read, validate, and default the INP request into an effective request.
-3. Detect and measure candidates using image data and the effective request.
-4. Group and select candidates according to overlap rules.
-5. When requested, calculate trench roughness properties for selected trenches.
-6. Write results and any requested plots from the analysis result and effective request.
+1. The CLI parses its options or the GUI creates the agreed all-feature default request.
+2. Both entry points call shared analysis with a CSV path and validated effective request.
+3. Shared analysis reads the CSV, detects and measures requested candidates, groups/selects them, and returns `ImageData` and `SelectedCandidates`.
+4. The CLI handles operational reporting, optional trench roughness, result-file writing, and requested plots.
+5. The GUI renders the returned image and results and handles interactive selection and detail windows.
 
 Run reporting is available throughout these steps, rather than being a final-only output stage. File writers remain outside scientific analysis.
+
+The GUI and CLI share the read-and-analyze pipeline rather than calling one another. The CLI retains ownership of its command-line behavior and file outputs. The GUI retains ownership of its window and interactive visualization. Both receive the same analysis result models, so the GUI does not reconstruct results from formatted text.
+
+```text
+CLI options ──> CLI entry point ──┐
+                                 ├──> shared analysis ──> ImageData + SelectedCandidates
+GUI file picker ─> GUI entry ────┘                               │
+                    │                                            ├──> CLI results/log/plot
+                    └── GUI controls/views <─────────────────────┘
+```
+
+The package exposes `afm-analysis` and `afm-analysis-gui` as separate script entry points in `pyproject.toml`. Package installation generates small environment-specific launchers that call `afm_analysis.cli:main` and `afm_analysis.gui:main`, respectively. The GUI uses PySide6 and Matplotlib's Qt canvas; CLI execution does not import the GUI module or create desktop widgets.
+
+The viewer embeds Matplotlib in a PySide6 window. Its 2D image and feature annotations share one in-plane rotation transform, so labels remain registered to the image. Mouse-wheel scrolling and native touchpad pinch gestures zoom the views. The 3D surface uses the same measured heights and feature results. Dropdown and label selections refer to type-indexed entries in `SelectedCandidates`; clicking a label opens a details window formatted from its result model. An analysis-results window uses the existing results formatter to expose the complete result summary without writing or re-reading a file.
 
 ## 5. Data flow
 
@@ -94,13 +109,14 @@ Overlap selection is a distinct responsibility. Same-type footprints touching by
 
 | Requirement area | Design response |
 |---|---|
-| 2D height grid and measurement metadata (REQ-001–004) | Image data represents the calibrated 2D surface; no GUI or 3D model is included. |
+| 2D height grid and measurement metadata (REQ-001–004) | Calibrated image data represents the measured surface; the GUI's 3D surface is a visualization of that same grid. |
 | Input formats and operator choices (REQ-010–019) | The CSV metadata syntax, required keys, supported units, matrix dimensions, and pixel-pitch convention are specified in REQ-010–012. A dedicated future input responsibility will parse INP requests; request validation applies documented defaults. |
 | Feature definitions and measurements (REQ-020–028) | Scientific analysis follows approved preprocessing, boundary, local-reference, measurement, and aspect-ratio rules. Internal units are nm and nm², with result conversion at output. |
 | Optional trench properties | The `--CD` request calculates and reports both wall LER values, LWR, and CD for selected trenches; it is not enabled by default. |
 | Grouping and priority (REQ-030–033) | Separate overlap selection merges 8-connected same-type footprints and suppresses lower-priority whole features when mixed-type intersection-over-union is at least 80%, using trench, pit, bump priority. Selected outputs are separated into feature-specific centroid-ordered lists. |
 | Results, logs, plots, and console behavior (REQ-040–048) | Results and plots are file outputs; run reporting writes operational messages during the run; optional messages are included in results by request; no confidence values or console analysis output. |
 | Workflow, machine independence, and scientific validation (REQ-050–053) | CLI orchestrates general height-table input. Tests support software behavior; approved reference cases and additional independent data assess scientific validity. |
+| Desktop viewer (REQ-060–068) | A separate GUI entry point calls shared analysis and renders the returned image/results in interactive 2D and 3D views, with a complete formatted result summary. |
 
 ## 8. Alternatives and trade-offs
 
@@ -144,7 +160,9 @@ The largest risk is treating algorithmic choices as implementation details when 
 5. Implement same-type grouping and cross-type priority using 8-connectivity, the approved 80% intersection-over-union cutoff, whole-feature suppression, and feature-specific centroid-ordered outputs.
 6. Add lightweight operational reporting to the CLI and pass the reporter explicitly to pipeline stages as they are implemented. Write progress, warnings, and errors to a plain-text logfile; allow CLI diagnostics and logfile failures on standard error while keeping scientific analysis output off the console.
 7. Connect the implemented results writer to the CLI analysis pipeline with the selected result path and logfile location; add requested plots in a later increment.
-8. Run end-to-end CLI checks and compare scientific outputs to supplied reference data and constructed synthetic cases.
-9. Add or refine modules only where implemented responsibilities or independent testing needs justify those boundaries.
+8. Share CSV reading, detector execution, and candidate selection between CLI and GUI while keeping their output handling separate.
+9. Add the separate desktop GUI entry point and interactive 2D/3D inspection views using existing result models.
+10. Add integration checks for the shared pipeline, GUI interactions that can be tested without a visible desktop, and retain CLI end-to-end checks. Compare scientific outputs to supplied reference data and constructed synthetic cases.
+11. Add or refine modules only where implemented responsibilities or independent testing needs justify those boundaries.
 
 This sequence is incremental: input/output contracts can be established early, while scientific rules remain explicit decisions rather than assumptions hidden in code.

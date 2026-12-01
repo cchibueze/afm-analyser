@@ -112,6 +112,16 @@ To see every command-line option:
 afm-analysis --help
 ```
 
+## Open the desktop image viewer
+
+The installed `afm-analysis-gui` command opens a desktop window. Choose an AFM CSV in the window to analyze bumps, pits, and trenches with their documented default thresholds, then inspect the height grid in the 2D and 3D tabs. The existing `afm-analysis` command remains the file-oriented CLI.
+
+```bash
+afm-analysis-gui
+```
+
+The viewer uses PySide6 for its window and Matplotlib for its interactive displays. An available desktop session is required to open it. See [`docs/requirements.md`](docs/requirements.md) and [`docs/design.md`](docs/design.md) for the viewer requirements and design.
+
 ## Tests and code checks
 
 Install the development tools and run the checks locally:

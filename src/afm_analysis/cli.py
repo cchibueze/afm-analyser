@@ -9,17 +9,13 @@ from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 
-from afm_analysis.bumps import analyze_bumps
-from afm_analysis.csv_reader import read_csv
+from afm_analysis.analysis import analyze_csv
 from afm_analysis.models import EffectiveRequest, FeatureType
-from afm_analysis.pits import analyze_pits
 from afm_analysis.plotting import write_overview_plot
 from afm_analysis.reporting import ReportingError, RunReporter
 from afm_analysis.requests import Request, validate_request
 from afm_analysis.results_writer import ResultsWriteError, write_results
-from afm_analysis.selection import select_candidates
 from afm_analysis.trench_roughness import calculate_selected_trench_roughness
-from afm_analysis.trenches import analyze_trenches
 
 
 def _feature_list(value: str) -> list[str]:
@@ -125,17 +121,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             reporter.progress("Run started")
             try:
                 request = request_from_args(args)
-                reporter.progress(f"Reading image CSV: {args.path}")
-                image = read_csv(args.path)
-                trenches = analyze_trenches(image, request) if request.trench_thresholds else []
-                pits = analyze_pits(image, request) if request.pit_thresholds else []
-                bumps = analyze_bumps(image, request) if request.bump_thresholds else []
-                selected = select_candidates(image, request, trenches, pits, bumps)
+                analysis = analyze_csv(args.path, request, reporter)
+                selected = analysis.selected
                 if request.calculate_cd:
                     selected = replace(
                         selected,
                         trenches=calculate_selected_trench_roughness(
-                            image, selected.trenches, reporter
+                            analysis.image, selected.trenches, reporter
                         ),
                     )
                 reporter.progress("Analysis and feature selection complete")
@@ -145,12 +137,19 @@ def main(argv: Sequence[str] | None = None) -> int:
                     else None
                 )
                 try:
-                    write_results(output_path, image, request, selected, log_path, details)
+                    write_results(
+                        output_path,
+                        analysis.image,
+                        request,
+                        selected,
+                        log_path,
+                        details,
+                    )
                 except ResultsWriteError:
                     _preserve_partial_output(output_path)
                     raise
                 if args.plot:
-                    write_overview_plot(plot_path, image, selected)
+                    write_overview_plot(plot_path, analysis.image, selected)
                 reporter.progress("Run completed")
             except (ImportError, OSError, ValueError, RuntimeError) as error:
                 message = str(error)
